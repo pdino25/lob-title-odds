@@ -233,7 +233,17 @@ footer{font-size:12px;color:var(--muted);text-align:center}
     }
     const bump=(t,p)=>bumpTab[t][p]||0;
     const sc = (i,p) => adj[i]+bump(i,p)+wsd*gauss();
-    const play = (a,b,p)=> sc(a,p)>sc(b,p)?[a,b]:[b,a];
+    // Playoff games already played (periods after the regular season) use the real winner.
+    const known={}; let lastPO=0;
+    for(const w of Object.values(state.weeks)){
+      if(!w||!isNum(w.period)||w.period<=reg) continue;
+      for(const m of (w.matchups||[])){
+        const a=idx[norm(m.a)], b=idx[norm(m.b)];
+        if(a===undefined||b===undefined||!isNum(m.as)||!isNum(m.bs)||m.as===m.bs) continue;
+        known[w.period+":"+Math.min(a,b)+":"+Math.max(a,b)]=m.as>m.bs?a:b; lastPO=Math.max(lastPO,w.period);
+      }
+    }
+    const play = (a,b,p)=>{ const kw=known[p+":"+Math.min(a,b)+":"+Math.max(a,b)]; if(kw!==undefined) return kw===a?[a,b]:[b,a]; return sc(a,p)>sc(b,p)?[a,b]:[b,a]; };
     for(let s=0;s<N;s++){
       const W=baseW.slice(), P=baseP.slice(), mw=new Array(n).fill(0);
       for(const wk of remaining){ for(const [a,b] of wk.games){
@@ -261,7 +271,7 @@ footer{font-size:12px;color:var(--muted);text-align:center}
         waiting=[]; playing=next; per++;
       }
     }
-    return {bump,teams,rec,adj,means,wsd,k,lm,N,R,me,dists,remaining,lastPlayed,pTeams,byes,reg,decay};
+    return {bump,teams,rec,adj,means,wsd,k,lm,N,R,me,dists,remaining,lastPlayed,lastPO,pTeams,byes,reg,decay};
   }
 
   function render(){
@@ -273,7 +283,7 @@ footer{font-size:12px;color:var(--muted);text-align:center}
     const {rec,adj,N,R,me}=r, teams=r.teams.map(dn), n=teams.length;
     const order=[...Array(n).keys()].sort((a,b)=>R.seed[a]-R.seed[b]);
     const fav=[...Array(n).keys()].sort((a,b)=>R.ch[b]-R.ch[a])[0];
-    $("#sim-meta").textContent = `Scores through period ${r.lastPlayed} · ${N.toLocaleString()} simulated seasons`;
+    $("#sim-meta").textContent = `Scores through period ${Math.max(r.lastPlayed,r.lastPO||0)} · ${N.toLocaleString()} simulated seasons`;
     $("#fmt-note").textContent = `${r.pTeams}-team playoff${r.byes?`, top ${r.byes} get a bye`:""}. Line marks the playoff cut.`;
     const tiles=[];
     tiles.push(`<div class="tile lead"><span class="eyebrow">Title favorite</span><span class="val">${pct(R.ch[fav]/N)}%</span><span class="sub">${esc(teams[fav])}</span></div>`);
